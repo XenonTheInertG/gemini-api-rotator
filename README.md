@@ -1,4 +1,4 @@
-# gemini-rotator
+# gemini-api-rotator
 
 Production-grade Gemini API key rotation with automatic rate-limit handling, exponential backoff, per-key RPM tracking, per-request latency stats, and optional persistence.
 
