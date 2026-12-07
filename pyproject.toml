@@ -3,26 +3,28 @@ requires      = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name        = "gemini-api-rotator"
-version     = "2.0.0"
-description = "Production-grade Gemini API key rotation with cooldown, exponential backoff, RPM tracking, and persistent stats."
+name        = "gemini-rotator"
+version     = "2.1.0"
+description = "Gemini API key rotation: strategies, per-model quotas, model fallback, streaming, priority queue, shared state, local proxy and Prometheus metrics."
 readme      = "README.md"
 license     = { file = "LICENSE" }
 requires-python = ">=3.10"
-keywords    = ["gemini", "google-ai", "api-key", "rate-limit", "rotation", "llm"]
+keywords    = ["gemini", "google-ai", "api-key", "rate-limit", "rotation", "load-balancer", "llm", "proxy"]
 
 authors = [
     { name = "Gopal" },
 ]
 
 classifiers = [
-    "Development Status :: 5 - Production/Stable",
+    "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Typing :: Typed",
     "Topic :: Software Development :: Libraries :: Python Modules",
     "Topic :: Internet :: WWW/HTTP",
 ]
@@ -32,9 +34,10 @@ dependencies = []
 
 [project.optional-dependencies]
 genai   = ["google-genai>=1.0"]
+redis   = ["redis>=5.0"]
 mongo   = ["pymongo>=4.0"]
-all     = ["google-genai>=1.0", "pymongo>=4.0"]
-dev     = ["pytest>=8.0", "pytest-asyncio>=0.23", "google-genai>=1.0"]
+all     = ["google-genai>=1.0", "redis>=5.0", "pymongo>=4.0"]
+dev     = ["pytest>=8.0"]
 
 [project.scripts]
 gemini-rotator = "gemini_rotator.cli:main"
@@ -44,10 +47,12 @@ Homepage   = "https://github.com/gopal/gemini-rotator"
 Repository = "https://github.com/gopal/gemini-rotator"
 Issues     = "https://github.com/gopal/gemini-rotator/issues"
 
+[tool.setuptools.package-data]
+gemini_rotator = ["py.typed"]
+
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["gemini_rotator*"]
 
 [tool.pytest.ini_options]
-asyncio_mode = "auto"
 testpaths    = ["tests"]

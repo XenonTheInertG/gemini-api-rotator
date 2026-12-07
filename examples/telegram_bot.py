@@ -12,7 +12,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from gemini_rotator import GeminiAPIRotator
+from gemini_rotator import GeminiAPIRotator, Priority
 from gemini_rotator.adapters import SQLiteAdapter
 
 logging.basicConfig(level=logging.INFO)
@@ -33,13 +33,7 @@ rotator = GeminiAPIRotator(
     on_key_recovered = lambda k: logger.info("✓ Key recovered: ...%s", k[-6:]),
 )
 
-# ── Recheck loop ──────────────────────────────────────────────────────────────
-
-async def recheck_loop():
-    while True:
-        await asyncio.sleep(6 * 60 * 60)
-        n = await rotator.revalidate_suspended_keys()
-        logger.info("Recheck complete: %d key(s) recovered.", n)
+rotator.start_auto_recheck()      # re-probes suspended keys every 6h in a background thread
 
 # ── Handlers ──────────────────────────────────────────────────────────────────
 
@@ -51,8 +45,9 @@ async def handle_message(update, context):
     try:
         response = await rotator.execute(
             user_text,
-            model      = "gemini-2.5-flash",
+            models     = ["gemini-2.5-pro", "gemini-2.5-flash"],
             max_tokens = 512,
+            priority   = Priority.HIGH,       # a user is waiting
         )
         await update.message.reply_text(response.text)
     except RuntimeError as e:
@@ -86,8 +81,6 @@ def main():
     app.add_handler(CommandHandler("status", cmd_status))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
 
-    loop = asyncio.get_event_loop()
-    loop.create_task(recheck_loop())
     app.run_polling()
 
 if __name__ == "__main__":

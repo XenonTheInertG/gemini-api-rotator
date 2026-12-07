@@ -1,8 +1,8 @@
 """
 gemini_rotator.adapters.memory — thread-safe in-memory adapter (default).
 
-No persistence — state resets on restart. Use the SQLite adapter if you
-need suspension state and stats to survive restarts.
+No persistence: state resets on restart. Use SQLiteAdapter (stdlib) or
+RedisAdapter for persistence and multi-process sharing.
 """
 
 from __future__ import annotations
@@ -15,16 +15,10 @@ from gemini_rotator.models import KeyStats
 
 
 class MemoryAdapter:
-    """
-    Thread-safe in-memory implementation of DBAdapter.
-
-    All state lives in dicts protected by a single RLock.
-    """
-
     def __init__(self) -> None:
-        self._lock      = threading.RLock()
-        self._suspended: Set[str]          = set()
-        self._stats:     dict[str, KeyStats] = {}
+        self._lock = threading.RLock()
+        self._suspended: Set[str] = set()
+        self._stats: dict[str, KeyStats] = {}
 
     # ── Suspension ────────────────────────────────────────────────────────
 
@@ -42,20 +36,17 @@ class MemoryAdapter:
 
     # ── Stats ─────────────────────────────────────────────────────────────
 
-    def _ensure(self, key: str) -> KeyStats:
-        if key not in self._stats:
-            self._stats[key] = KeyStats(key=key)
-        return self._stats[key]
-
     def record_request(
         self,
-        key:     str,
-        event:   str,
-        latency: Optional[float] = None,
-        model:   Optional[str]   = None,
+        key:           str,
+        event:         str,
+        latency:       Optional[float] = None,
+        model:         Optional[str]   = None,
+        input_tokens:  int = 0,
+        output_tokens: int = 0,
     ) -> None:
         with self._lock:
-            s = self._ensure(key)
+            s = self._stats.setdefault(key, KeyStats(key=key))
             s.total_requests += 1
             s.last_used_at    = time.time()
 
@@ -70,6 +61,9 @@ class MemoryAdapter:
             else:
                 s.total_error += 1
 
+            s.total_input_tokens  += max(0, input_tokens)
+            s.total_output_tokens += max(0, output_tokens)
+
             if latency is not None and latency >= 0:
                 s.latency_sum   += latency
                 s.latency_count += 1
@@ -78,11 +72,8 @@ class MemoryAdapter:
 
     def get_stats(self, key: str) -> KeyStats:
         with self._lock:
-            if key not in self._stats:
-                return KeyStats(key=key)
-            s = self._stats[key]
-            # return a copy so caller can't mutate internal state
-            return KeyStats(**s.__dict__)
+            s = self._stats.get(key)
+            return KeyStats(**s.__dict__) if s else KeyStats(key=key)
 
     def get_all_stats(self) -> list[KeyStats]:
         with self._lock:

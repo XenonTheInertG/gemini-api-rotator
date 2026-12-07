@@ -8,6 +8,8 @@ Collections
 gemini_suspended_keys  — one doc per suspended key
 gemini_key_stats       — one doc per key, cumulative counters + latency aggregates
 gemini_request_log     — one doc per request; capped collection (optional)
+
+Note: stores key_ids (hashed fingerprints), never raw API keys.
 """
 
 from __future__ import annotations
@@ -93,9 +95,15 @@ class MongoDBAdapter:
         event:   str,
         latency: Optional[float] = None,
         model:   Optional[str]   = None,
+        input_tokens:  int = 0,
+        output_tokens: int = 0,
     ) -> None:
         now      = time.time()
         inc: dict = {"total_requests": 1}
+        if input_tokens:
+            inc["total_input_tokens"] = max(0, int(input_tokens))
+        if output_tokens:
+            inc["total_output_tokens"] = max(0, int(output_tokens))
 
         event_map = {
             "success":    "total_success",
@@ -108,7 +116,6 @@ class MongoDBAdapter:
         update: dict = {"$inc": inc, "$set": {"last_used_at": now}, "$setOnInsert": {"key": key}}
 
         if latency is not None and latency >= 0:
-            lat_ms = latency * 1000
             update["$inc"].update({"latency_sum": latency, "latency_count": 1})
             update["$min"] = {"latency_min": latency}
             update["$max"] = {"latency_max": latency}
@@ -121,6 +128,8 @@ class MongoDBAdapter:
                 "event":      event,
                 "latency_ms": latency * 1000 if latency is not None else None,
                 "model":      model,
+                "input_tokens":  input_tokens,
+                "output_tokens": output_tokens,
                 "ts":         now,
             })
 
@@ -162,6 +171,8 @@ class MongoDBAdapter:
         s.total_suspended  = doc.get("total_suspended",  0)
         s.total_transient  = doc.get("total_transient",  0)
         s.total_error      = doc.get("total_error",      0)
+        s.total_input_tokens  = doc.get("total_input_tokens",  0)
+        s.total_output_tokens = doc.get("total_output_tokens", 0)
         s.latency_sum      = doc.get("latency_sum",      0.0)
         s.latency_min      = doc.get("latency_min",      float("inf"))
         s.latency_max      = doc.get("latency_max",      0.0)
